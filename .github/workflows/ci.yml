@@ -1,0 +1,50 @@
+name: Data Platform CI
+
+on:
+  push:
+    branches: [dev, qa, main]
+
+  pull_request:
+    branches: [dev, qa, main]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Helm
+        uses: azure/setup-helm@v5
+
+      - name: Select environment
+        run: |
+          BRANCH="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
+
+          case "$BRANCH" in
+            dev) ENVIRONMENT=dev ;;
+            qa) ENVIRONMENT=qa ;;
+            main) ENVIRONMENT=prod ;;
+            *) echo "Unsupported branch"; exit 1 ;;
+          esac
+
+          echo "ENVIRONMENT=$ENVIRONMENT" >> "$GITHUB_ENV"
+
+      - name: Display environment
+        run: echo "Validating $ENVIRONMENT"
+
+      - name: Validate Helm chart
+        run: |
+          helm lint ./helm \
+            -f environments/$ENVIRONMENT.yaml
+
+      - name: Generate Kubernetes manifests
+        run: |
+          helm template data-platform ./helm \
+            -f environments/$ENVIRONMENT.yaml
